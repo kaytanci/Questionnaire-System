@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A questionnaire and its ordered question items. */
 public class Questionnaire {
     private Long id;
     private String title;

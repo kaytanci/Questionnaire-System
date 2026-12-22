@@ -2,7 +2,6 @@ package com.otqms.model;
 
 import java.time.LocalDateTime;
 
-/** An assessment assigned to a child. */
 public class AssessmentAssignment {
     private String assessmentId;
     private Long childId;

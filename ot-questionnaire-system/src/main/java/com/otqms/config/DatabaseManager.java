@@ -11,7 +11,6 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Objects;
 
-/** Opens SQLite connections and initializes the local schema. */
 public class DatabaseManager {
     private static final String SCHEMA_RESOURCE = "/schema.sql";
     private final Path databasePath;

@@ -28,7 +28,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Provides parent assessment workflows without depending on Swing. */
 public class ParentAssessmentService {
     private final ChildRepository childRepository;
     private final AssessmentRepository assessmentRepository;
@@ -41,8 +40,8 @@ public class ParentAssessmentService {
     }
 
     public ParentAssessmentService(ChildRepository childRepository, QuestionnaireRepository questionnaireRepository,
-                                  AssessmentRepository assessmentRepository,
-                                  AssessmentExchangeService assessmentExchangeService) {
+            AssessmentRepository assessmentRepository,
+            AssessmentExchangeService assessmentExchangeService) {
         this.childRepository = Objects.requireNonNull(childRepository, "childRepository");
         this.assessmentRepository = Objects.requireNonNull(assessmentRepository, "assessmentRepository");
         this.questionnaireRepository = Objects.requireNonNull(questionnaireRepository, "questionnaireRepository");
@@ -74,7 +73,8 @@ public class ParentAssessmentService {
         Map<String, List<QuestionItem>> grouped = new LinkedHashMap<>();
         for (QuestionItem question : questionnaire.getQuestions()) {
             String sectionName = question.getSectionName() == null || question.getSectionName().isBlank()
-                    ? "General" : question.getSectionName();
+                    ? "General"
+                    : question.getSectionName();
             grouped.computeIfAbsent(sectionName, ignored -> new ArrayList<>()).add(question);
         }
         grouped.replaceAll((section, questions) -> List.copyOf(questions));

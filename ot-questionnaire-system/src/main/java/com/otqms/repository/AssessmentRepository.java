@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 
-/** Persists assessment assignments and maps response question numbers to local question IDs. */
 public class AssessmentRepository {
     private final DatabaseManager databaseManager;
     private final ChildRepository childRepository;

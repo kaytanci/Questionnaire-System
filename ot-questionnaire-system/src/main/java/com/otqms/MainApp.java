@@ -19,7 +19,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.SQLException;
 
-/** Application entry point. */
 public final class MainApp {
     private MainApp() {
     }

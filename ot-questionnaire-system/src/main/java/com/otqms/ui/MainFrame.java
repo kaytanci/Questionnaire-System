@@ -44,7 +44,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
-/** Main Swing shell with role switching and therapist child management. */
 public class MainFrame extends JFrame {
     private static final DateTimeFormatter BIRTH_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-uuuu", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);

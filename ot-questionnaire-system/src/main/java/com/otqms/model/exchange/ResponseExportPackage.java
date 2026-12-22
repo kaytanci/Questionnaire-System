@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** JSON package used to return answers for an assessment. */
 public class ResponseExportPackage {
     private String assessmentId;
     private LocalDateTime submittedAt;
@@ -28,7 +27,6 @@ public class ResponseExportPackage {
         this.answers = answers == null ? new ArrayList<>() : new ArrayList<>(answers);
     }
 
-    /** An answer in the exported response. */
     public static class Answer {
         private int questionNumber;
         private String answerText;

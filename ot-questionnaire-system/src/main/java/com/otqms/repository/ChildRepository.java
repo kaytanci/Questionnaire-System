@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Persists and searches child profiles. */
 public class ChildRepository {
     private final DatabaseManager databaseManager;
 

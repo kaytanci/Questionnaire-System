@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Finds missing question numbers in the supplied question order. */
 public class QuestionGapDetector {
     public List<NumberingGap> detectGaps(List<QuestionItem> questions) {
         Objects.requireNonNull(questions, "questions");

@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Provides therapist workflows without depending on Swing. */
 public class TherapistService {
     private final ChildRepository childRepository;
     private final QuestionnaireRepository questionnaireRepository;

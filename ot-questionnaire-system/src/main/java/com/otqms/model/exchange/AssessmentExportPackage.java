@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** JSON package used to transfer an assessment to a parent. */
 public class AssessmentExportPackage {
     private String assessmentId;
     private String childName;
@@ -37,7 +36,6 @@ public class AssessmentExportPackage {
         this.questions = questions == null ? new ArrayList<>() : new ArrayList<>(questions);
     }
 
-    /** A question included in the exported assessment. */
     public static class Question {
         private String sectionName;
         private int questionNumber;

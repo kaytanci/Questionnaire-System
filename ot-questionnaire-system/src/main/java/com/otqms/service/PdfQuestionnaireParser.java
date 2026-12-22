@@ -13,7 +13,6 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Extracts numbered questions and section headings from selectable-text PDF files. */
 public class PdfQuestionnaireParser {
     private static final String DEFAULT_SECTION = "General";
     private static final Pattern QUESTION_START = Pattern.compile(

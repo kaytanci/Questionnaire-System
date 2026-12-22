@@ -1,6 +1,5 @@
 package com.otqms.model;
 
-/** A numbered question belonging to a questionnaire. */
 public class QuestionItem {
     private Long id;
     private Long questionnaireId;

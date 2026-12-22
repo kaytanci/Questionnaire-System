@@ -3,7 +3,6 @@ package com.otqms.model;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** A child profile stored on the current installation. */
 public class ChildProfile {
     private Long id;
     private String fullName;

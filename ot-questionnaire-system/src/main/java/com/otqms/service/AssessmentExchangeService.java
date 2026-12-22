@@ -14,7 +14,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-/** Serializes and validates assessment and response packages for file exchange. */
 public class AssessmentExchangeService {
     private final ObjectMapper objectMapper;
 

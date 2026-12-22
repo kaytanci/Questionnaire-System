@@ -7,7 +7,6 @@ import com.otqms.model.Questionnaire;
 
 import java.util.List;
 
-/** Assessment metadata, child, questionnaire, and saved answers. */
 public record AssessmentDetails(AssessmentAssignment assessment, ChildProfile child, Questionnaire questionnaire,
                                 List<AnswerEntry> answers) {
     public AssessmentDetails {

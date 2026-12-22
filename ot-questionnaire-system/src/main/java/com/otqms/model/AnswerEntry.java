@@ -2,7 +2,6 @@ package com.otqms.model;
 
 import java.time.LocalDateTime;
 
-/** A saved answer to one question in an assessment. */
 public class AnswerEntry {
     private Long id;
     private String assessmentId;

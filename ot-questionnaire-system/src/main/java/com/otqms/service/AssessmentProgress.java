@@ -1,6 +1,5 @@
 package com.otqms.service;
 
-/** Answered and total question counts for an assessment. */
 public record AssessmentProgress(int answeredQuestions, int totalQuestions) {
     public int unansweredQuestions() {
         return totalQuestions - answeredQuestions;

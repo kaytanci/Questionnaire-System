@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Persists questionnaires and their questions. */
 public class QuestionnaireRepository {
     private final DatabaseManager databaseManager;
 
