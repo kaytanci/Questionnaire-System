@@ -52,6 +52,8 @@ class AssessmentWorkflowServiceTest {
         ParentAssessmentService parent = new ParentAssessmentService(parentDatabase);
         var imported = parent.importAssessment(assessmentFile);
         assertEquals(AssessmentStatus.AWAITING_RESPONSE, imported.getStatus());
+        assertEquals(1, parent.getImportedAssessments().size());
+        assertEquals("Alex Example", parent.getAssessmentDetails(imported.getAssessmentId()).child().getFullName());
         assertEquals(List.of("Daily Living"), parent.getQuestionsBySection(imported.getAssessmentId())
                 .keySet().stream().toList());
         assertEquals(new AssessmentProgress(0, 2), parent.getProgress(imported.getAssessmentId()));

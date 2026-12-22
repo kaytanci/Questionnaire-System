@@ -14,11 +14,15 @@ final class SwingWorkerRunner {
     }
 
     static <T> void run(Component parent, JButton button, JLabel status, String operation, String busyMessage,
-                        String successMessage, Callable<T> task, Consumer<T> onSuccess, Runnable onFinished) {
+                        String successMessage, Callable<T> task, Consumer<T> onSuccess, Runnable onFinished,
+                        JButton... additionalButtons) {
         if (!button.isEnabled()) {
             return;
         }
         button.setEnabled(false);
+        for (JButton additionalButton : additionalButtons) {
+            additionalButton.setEnabled(false);
+        }
         status.setText(busyMessage);
         new SwingWorker<T, Void>() {
             @Override
@@ -44,6 +48,9 @@ final class SwingWorkerRunner {
                     status.setText(operation + " failed");
                 } finally {
                     button.setEnabled(true);
+                    for (JButton additionalButton : additionalButtons) {
+                        additionalButton.setEnabled(true);
+                    }
                     onFinished.run();
                 }
             }

@@ -4,11 +4,13 @@ import com.otqms.config.DatabaseManager;
 import com.otqms.model.AnswerEntry;
 import com.otqms.model.AssessmentAssignment;
 import com.otqms.model.AssessmentStatus;
+import com.otqms.model.ChildProfile;
 import com.otqms.model.QuestionItem;
 import com.otqms.model.Questionnaire;
 import com.otqms.model.exchange.AssessmentExportPackage;
 import com.otqms.model.exchange.ResponseExportPackage;
 import com.otqms.repository.AssessmentRepository;
+import com.otqms.repository.ChildRepository;
 import com.otqms.repository.QuestionnaireRepository;
 
 import java.io.IOException;
@@ -28,21 +30,43 @@ import java.util.stream.Collectors;
 
 /** Provides parent assessment workflows without depending on Swing. */
 public class ParentAssessmentService {
+    private final ChildRepository childRepository;
     private final AssessmentRepository assessmentRepository;
     private final QuestionnaireRepository questionnaireRepository;
     private final AssessmentExchangeService assessmentExchangeService;
 
     public ParentAssessmentService(DatabaseManager databaseManager) {
-        Objects.requireNonNull(databaseManager, "databaseManager");
-        this.assessmentRepository = new AssessmentRepository(databaseManager);
-        this.questionnaireRepository = new QuestionnaireRepository(databaseManager);
-        this.assessmentExchangeService = new AssessmentExchangeService();
+        this(new ChildRepository(databaseManager), new QuestionnaireRepository(databaseManager),
+                new AssessmentRepository(databaseManager), new AssessmentExchangeService());
+    }
+
+    public ParentAssessmentService(ChildRepository childRepository, QuestionnaireRepository questionnaireRepository,
+                                  AssessmentRepository assessmentRepository,
+                                  AssessmentExchangeService assessmentExchangeService) {
+        this.childRepository = Objects.requireNonNull(childRepository, "childRepository");
+        this.assessmentRepository = Objects.requireNonNull(assessmentRepository, "assessmentRepository");
+        this.questionnaireRepository = Objects.requireNonNull(questionnaireRepository, "questionnaireRepository");
+        this.assessmentExchangeService = Objects.requireNonNull(assessmentExchangeService, "assessmentExchangeService");
     }
 
     public AssessmentAssignment importAssessment(Path assessmentPath) throws IOException, SQLException {
         AssessmentExportPackage imported = assessmentExchangeService.importAssessment(assessmentPath);
         assessmentRepository.upsertImportedAssessment(imported);
         return findAssessment(imported.getAssessmentId());
+    }
+
+    public List<AssessmentAssignment> getImportedAssessments() throws SQLException {
+        return assessmentRepository.findAll();
+    }
+
+    public AssessmentDetails getAssessmentDetails(String assessmentId) throws SQLException {
+        AssessmentAssignment assessment = findAssessment(assessmentId);
+        ChildProfile child = childRepository.findById(assessment.getChildId())
+                .orElseThrow(() -> new SQLException("Child not found: " + assessment.getChildId()));
+        Questionnaire questionnaire = questionnaireRepository.findById(assessment.getQuestionnaireId())
+                .orElseThrow(() -> new SQLException("Questionnaire not found: " + assessment.getQuestionnaireId()));
+        List<AnswerEntry> answers = assessmentRepository.findAnswersByAssessmentId(assessmentId);
+        return new AssessmentDetails(assessment, child, questionnaire, answers);
     }
 
     public Map<String, List<QuestionItem>> getQuestionsBySection(String assessmentId) throws SQLException {

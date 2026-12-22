@@ -33,13 +33,21 @@ public class TherapistService {
     private final AssessmentExchangeService assessmentExchangeService;
 
     public TherapistService(DatabaseManager databaseManager) {
-        Objects.requireNonNull(databaseManager, "databaseManager");
-        this.childRepository = new ChildRepository(databaseManager);
-        this.questionnaireRepository = new QuestionnaireRepository(databaseManager);
-        this.assessmentRepository = new AssessmentRepository(databaseManager);
-        this.pdfQuestionnaireParser = new PdfQuestionnaireParser();
-        this.questionGapDetector = new QuestionGapDetector();
-        this.assessmentExchangeService = new AssessmentExchangeService();
+        this(new ChildRepository(databaseManager), new QuestionnaireRepository(databaseManager),
+                new AssessmentRepository(databaseManager), new PdfQuestionnaireParser(), new QuestionGapDetector(),
+                new AssessmentExchangeService());
+    }
+
+    public TherapistService(ChildRepository childRepository, QuestionnaireRepository questionnaireRepository,
+                           AssessmentRepository assessmentRepository, PdfQuestionnaireParser pdfQuestionnaireParser,
+                           QuestionGapDetector questionGapDetector,
+                           AssessmentExchangeService assessmentExchangeService) {
+        this.childRepository = Objects.requireNonNull(childRepository, "childRepository");
+        this.questionnaireRepository = Objects.requireNonNull(questionnaireRepository, "questionnaireRepository");
+        this.assessmentRepository = Objects.requireNonNull(assessmentRepository, "assessmentRepository");
+        this.pdfQuestionnaireParser = Objects.requireNonNull(pdfQuestionnaireParser, "pdfQuestionnaireParser");
+        this.questionGapDetector = Objects.requireNonNull(questionGapDetector, "questionGapDetector");
+        this.assessmentExchangeService = Objects.requireNonNull(assessmentExchangeService, "assessmentExchangeService");
     }
 
     public ChildProfile createChildProfile(ChildProfile child) throws SQLException {

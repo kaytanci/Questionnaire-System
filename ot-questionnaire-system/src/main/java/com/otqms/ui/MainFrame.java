@@ -1,6 +1,7 @@
 package com.otqms.ui;
 
 import com.otqms.model.ChildProfile;
+import com.otqms.service.ParentAssessmentService;
 import com.otqms.service.TherapistService;
 
 import javax.swing.BorderFactory;
@@ -39,6 +40,7 @@ import java.util.function.Consumer;
 public class MainFrame extends JFrame {
     private final TherapistService therapistService;
     private final TherapistWorkflowPanel therapistWorkflowPanel;
+    private final ParentAssessmentPanel parentAssessmentPanel;
     private final CardLayout roleCardLayout = new CardLayout();
     private final JPanel roleCards = new JPanel(roleCardLayout);
     private final JComboBox<Role> roleSelector = new JComboBox<>(Role.values());
@@ -52,12 +54,14 @@ public class MainFrame extends JFrame {
     private boolean updatingChildList;
     private String pendingChildSearch;
 
-    public MainFrame(TherapistService therapistService) {
+    public MainFrame(TherapistService therapistService, ParentAssessmentService parentAssessmentService) {
         super("OT Questionnaire Management System");
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("MainFrame must be created on the Swing Event Dispatch Thread");
         }
         this.therapistService = Objects.requireNonNull(therapistService, "therapistService");
+        this.parentAssessmentPanel = new ParentAssessmentPanel(
+                Objects.requireNonNull(parentAssessmentService, "parentAssessmentService"));
         this.therapistWorkflowPanel = new TherapistWorkflowPanel(therapistService);
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -152,9 +156,7 @@ public class MainFrame extends JFrame {
         panel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createTitledBorder("Parent"),
                 BorderFactory.createEmptyBorder(10, 10, 10, 10)));
-        JLabel placeholder = new JLabel("Parent assessment workspace", JLabel.CENTER);
-        placeholder.setFont(placeholder.getFont().deriveFont(18f));
-        panel.add(placeholder, BorderLayout.CENTER);
+        panel.add(parentAssessmentPanel, BorderLayout.CENTER);
         return panel;
     }
 

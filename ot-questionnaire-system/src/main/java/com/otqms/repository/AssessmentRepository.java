@@ -68,6 +68,20 @@ public class AssessmentRepository {
         }
     }
 
+    public List<AssessmentAssignment> findAll() throws SQLException {
+        String sql = "SELECT assessment_id, child_id, questionnaire_id, status, assigned_at, completed_at, "
+                + "raw_response_json FROM assessments ORDER BY assigned_at DESC, assessment_id";
+        List<AssessmentAssignment> assessments = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+                assessments.add(readAssessment(resultSet));
+            }
+        }
+        return assessments;
+    }
+
     public List<AssessmentAssignment> findByStatus(AssessmentStatus status) throws SQLException {
         String sql = "SELECT assessment_id, child_id, questionnaire_id, status, assigned_at, completed_at, "
                 + "raw_response_json FROM assessments WHERE status = ? ORDER BY assigned_at DESC, assessment_id";
