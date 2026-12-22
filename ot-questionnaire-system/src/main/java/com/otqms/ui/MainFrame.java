@@ -4,7 +4,6 @@ import com.otqms.model.ChildProfile;
 import com.otqms.service.ParentAssessmentService;
 import com.otqms.service.TherapistService;
 
-import javax.management.relation.Role;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultListCellRenderer;
@@ -31,6 +30,8 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -73,13 +74,20 @@ public class MainFrame extends JFrame {
         this.therapistService = Objects.requireNonNull(therapistService, "therapistService");
         this.parentAssessmentPanel = new ParentAssessmentPanel(
                 Objects.requireNonNull(parentAssessmentService, "parentAssessmentService"));
-        this.therapistWorkflowPanel = new TherapistWorkflowPanel(therapistService);
+        this.therapistWorkflowPanel = new TherapistWorkflowPanel(therapistService,
+                this::activateImportedResponseChild);
 
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(760, 500));
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        setMinimumSize(new Dimension(640, 420));
         setSize(900, 600);
         setLocationByPlatform(true);
         setContentPane(buildContent());
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                parentAssessmentPanel.saveBeforeClose(MainFrame.this::dispose);
+            }
+        });
         therapistRoleButton.addActionListener(event -> showRole(Role.THERAPIST));
         parentRoleButton.addActionListener(event -> showRole(Role.PARENT));
         addPropertyChangeListener("activeChild",
@@ -227,12 +235,18 @@ public class MainFrame extends JFrame {
                     activeIndex = childListModel.size() - 1;
                 }
             }
+            if (activeIndex < 0 && previousActive == null && !childListModel.isEmpty()) {
+                activeIndex = 0;
+            }
             if (activeIndex >= 0) {
                 childList.setSelectedIndex(activeIndex);
             } else {
                 childList.clearSelection();
             }
             updatingChildList = false;
+            if (previousActive == null && activeIndex >= 0) {
+                setActiveChild(childListModel.get(activeIndex));
+            }
         });
     }
 
@@ -288,6 +302,12 @@ public class MainFrame extends JFrame {
                 ? "Active child: none"
                 : "Active child: " + child.getFullName());
         firePropertyChange("activeChild", previous, child);
+    }
+
+    private void activateImportedResponseChild(ChildProfile child) {
+        setActiveChild(child);
+        childSearchField.setText("");
+        refreshChildren("");
     }
 
     private <T> void runWorker(javax.swing.AbstractButton trigger, String operation,

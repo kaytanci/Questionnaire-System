@@ -106,7 +106,7 @@ class AssessmentWorkflowServiceTest {
         parent.saveAnswer(imported.getAssessmentId(), 1, "Yes");
         parent.saveAnswer(imported.getAssessmentId(), 3, "With some help");
         assertEquals(new AssessmentProgress(2, 3), parent.getProgress(imported.getAssessmentId()));
-        parent.saveAnswer(imported.getAssessmentId(), 4, "Often");
+        parent.saveAnswer(imported.getAssessmentId(), 4, "No answer");
         assertEquals(new AssessmentProgress(3, 3), parent.getProgress(imported.getAssessmentId()));
         assertQuestionMapping(parentAssessments, imported.getAssessmentId(),
                 parent.getAssessmentDetails(imported.getAssessmentId()).answers());
@@ -141,7 +141,7 @@ class AssessmentWorkflowServiceTest {
                 .map(AnswerEntry::getQuestionNumber).toList());
         assertQuestionMapping(therapistAssessments, assignment.getAssessmentId(), details.answers());
         assertEquals(1, therapist.getChildAssessmentHistory(child.getId()).size());
-        assertEquals(Map.of(1, "Yes", 3, "With some help", 4, "Often"), details.answers().stream()
+        assertEquals(Map.of(1, "Yes", 3, "With some help", 4, "No answer"), details.answers().stream()
                 .collect(Collectors.toMap(AnswerEntry::getQuestionNumber, AnswerEntry::getAnswerText)));
     }
 

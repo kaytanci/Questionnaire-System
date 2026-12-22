@@ -14,10 +14,14 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.SwingConstants;
 import javax.swing.event.ListSelectionEvent;
 import java.awt.BorderLayout;
 import java.awt.Component;
-import java.awt.FlowLayout;
+import java.awt.FontMetrics;
+import java.awt.GridLayout;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.List;
@@ -30,6 +34,7 @@ final class AssessmentHistoryPanel extends JPanel {
     private final JLabel statusLabel = new JLabel(" ");
     private final DefaultListModel<AssessmentAssignment> assessmentListModel = new DefaultListModel<>();
     private final JList<AssessmentAssignment> assessmentList = new JList<>(assessmentListModel);
+    private String childContextText = "Select a child to view assessment history.";
     private ChildProfile activeChild;
     private boolean refreshPending;
     private boolean refreshBusy;
@@ -58,12 +63,10 @@ final class AssessmentHistoryPanel extends JPanel {
 
     void setActiveChild(ChildProfile child) {
         activeChild = child;
-        childLabel.setText(child == null
+        setChildContext(child == null
                 ? "Select a child to view assessment history."
                 : "Assessment history for: " + child.getFullName());
-        if (!refreshBusy) {
-            refreshButton.setEnabled(child != null);
-        }
+        refreshButton.setEnabled(child != null && !refreshBusy);
         if (child == null) {
             assessmentListModel.clear();
             statusLabel.setText(" ");
@@ -82,7 +85,6 @@ final class AssessmentHistoryPanel extends JPanel {
             return;
         }
         refreshBusy = true;
-        refreshButton.setEnabled(false);
         long childId = activeChild.getId();
         SwingWorkerRunner.run(this, refreshButton, statusLabel, "Refresh assessment history",
                 "Loading assessment history...", "Assessment history loaded",
@@ -95,13 +97,53 @@ final class AssessmentHistoryPanel extends JPanel {
     }
 
     private JPanel buildToolbar() {
-        JPanel toolbar = new JPanel(new BorderLayout(8, 8));
-        toolbar.add(childLabel, BorderLayout.WEST);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        JPanel toolbar = new JPanel(new BorderLayout(8, 6));
+        childLabel.setHorizontalAlignment(SwingConstants.LEADING);
+        childLabel.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent event) {
+                updateChildContextLabel();
+            }
+        });
+        toolbar.add(childLabel, BorderLayout.NORTH);
+        JPanel actions = new JPanel(new GridLayout(0, 1, 4, 4));
         actions.add(refreshButton);
         actions.add(openDetailsButton);
-        toolbar.add(actions, BorderLayout.EAST);
+        toolbar.add(actions, BorderLayout.CENTER);
         return toolbar;
+    }
+
+    private void setChildContext(String text) {
+        childContextText = text;
+        childLabel.setToolTipText(text);
+        updateChildContextLabel();
+    }
+
+    private void updateChildContextLabel() {
+        int availableWidth = childLabel.getWidth();
+        if (availableWidth <= 0) {
+            childLabel.setText(childContextText);
+            return;
+        }
+        FontMetrics metrics = childLabel.getFontMetrics(childLabel.getFont());
+        childLabel.setText(truncate(childContextText, availableWidth, metrics));
+    }
+
+    private static String truncate(String text, int availableWidth, FontMetrics metrics) {
+        if (metrics.stringWidth(text) <= availableWidth) {
+            return text;
+        }
+        String ellipsis = "...";
+        int textWidth = availableWidth - metrics.stringWidth(ellipsis);
+        if (textWidth <= 0) {
+            int dotWidth = Math.max(metrics.charWidth('.'), 1);
+            return ".".repeat(Math.min(3, availableWidth / dotWidth));
+        }
+        int end = text.length();
+        while (end > 0 && metrics.stringWidth(text.substring(0, end)) > textWidth) {
+            end--;
+        }
+        return text.substring(0, end).stripTrailing() + ellipsis;
     }
 
     private void setAssessments(List<AssessmentAssignment> assessments) {

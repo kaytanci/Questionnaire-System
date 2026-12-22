@@ -23,6 +23,8 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -42,12 +44,9 @@ final class ParentAssessmentPanel extends JPanel {
     private final JButton importButton = new JButton("Import assessment JSON...");
     private final JButton refreshButton = new JButton("Refresh");
     private final JButton resumeButton = new JButton("Open selected");
-    private final JButton exportButton = new JButton("Export response JSON...");
+    private final JButton exportButton = new JButton("Finish and export...");
     private final JButton previousButton = new JButton("Previous");
     private final JButton nextButton = new JButton("Next");
-    private final JButton editButton = new JButton("Edit answer");
-    private final JButton saveButton = new JButton("Save answer");
-    private final JButton cancelEditButton = new JButton("Cancel edit");
     private final DefaultListModel<AssessmentAssignment> assessmentListModel = new DefaultListModel<>();
     private final JList<AssessmentAssignment> assessmentList = new JList<>(assessmentListModel);
     private final JComboBox<String> sectionSelector = new JComboBox<>();
@@ -60,11 +59,13 @@ final class ParentAssessmentPanel extends JPanel {
     private final JProgressBar progressBar = new JProgressBar();
     private boolean updatingSelectors;
     private boolean busy;
-    private boolean editing;
+    private boolean loadingAnswer;
+    private boolean answerDirty;
     private AssessmentAssignment selectedAssessment;
     private Workspace workspace;
     private QuestionItem currentQuestion;
     private Map<Integer, AnswerEntry> answersByQuestion = Map.of();
+    private Runnable pendingCloseAction;
 
     ParentAssessmentPanel(ParentAssessmentService parentAssessmentService) {
         this.parentAssessmentService = Objects.requireNonNull(parentAssessmentService, "parentAssessmentService");
@@ -84,13 +85,34 @@ final class ParentAssessmentPanel extends JPanel {
         });
         sectionSelector.addActionListener(event -> {
             if (!updatingSelectors && workspace != null) {
-                showSection((String) sectionSelector.getSelectedItem());
+                String section = (String) sectionSelector.getSelectedItem();
+                if (section != null && (currentQuestion == null
+                        || !section.equals(sectionOf(currentQuestion)))) {
+                    changeQuestion(() -> showSection(section));
+                }
             }
         });
         questionSelector.setRenderer(new QuestionRenderer());
         questionSelector.addActionListener(event -> {
-            if (!updatingSelectors && questionSelector.getSelectedItem() instanceof QuestionItem question) {
-                showQuestion(question);
+            if (!updatingSelectors && questionSelector.getSelectedItem() instanceof QuestionItem question
+                    && question != currentQuestion) {
+                changeQuestion(() -> showQuestion(question));
+            }
+        });
+        answerText.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                markAnswerDirty();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                markAnswerDirty();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                markAnswerDirty();
             }
         });
         importButton.addActionListener(event -> chooseAssessmentFile());
@@ -99,16 +121,11 @@ final class ParentAssessmentPanel extends JPanel {
         exportButton.addActionListener(event -> chooseResponseDestination());
         previousButton.addActionListener(event -> navigate(-1));
         nextButton.addActionListener(event -> navigate(1));
-        editButton.addActionListener(event -> beginEditing());
-        saveButton.addActionListener(event -> saveAnswer());
-        cancelEditButton.addActionListener(event -> cancelEditing());
         questionText.setEditable(false);
         questionText.setLineWrap(true);
         questionText.setWrapStyleWord(true);
         answerText.setLineWrap(true);
         answerText.setWrapStyleWord(true);
-        saveButton.setVisible(false);
-        cancelEditButton.setVisible(false);
         refreshAssessments(null);
         updateControls();
     }
@@ -127,7 +144,7 @@ final class ParentAssessmentPanel extends JPanel {
         assessmentActions.add(resumeButton);
         assessmentPanel.add(assessmentActions, BorderLayout.NORTH);
         assessmentPanel.add(new JScrollPane(assessmentList), BorderLayout.CENTER);
-        assessmentPanel.setMinimumSize(new Dimension(220, 300));
+        assessmentPanel.setMinimumSize(new Dimension(150, 100));
 
         JPanel detailsPanel = new JPanel(new BorderLayout(8, 8));
         detailsPanel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 4));
@@ -136,9 +153,10 @@ final class ParentAssessmentPanel extends JPanel {
         detailsPanel.add(buildFooter(), BorderLayout.SOUTH);
 
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, assessmentPanel, detailsPanel);
-        splitPane.setResizeWeight(0.28);
-        splitPane.setDividerLocation(250);
+        splitPane.setResizeWeight(0.25);
+        splitPane.setDividerLocation(190);
         splitPane.setContinuousLayout(true);
+        splitPane.setOneTouchExpandable(true);
         return splitPane;
     }
 
@@ -180,17 +198,14 @@ final class ParentAssessmentPanel extends JPanel {
     }
 
     private JPanel buildFooter() {
-        JPanel footer = new JPanel(new BorderLayout(8, 8));
+        JPanel footer = new JPanel(new GridLayout(0, 1, 4, 4));
         JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         navigation.add(previousButton);
         navigation.add(nextButton);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        actions.add(editButton);
-        actions.add(saveButton);
-        actions.add(cancelEditButton);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         actions.add(exportButton);
-        footer.add(navigation, BorderLayout.WEST);
-        footer.add(actions, BorderLayout.EAST);
+        footer.add(navigation);
+        footer.add(actions);
         return footer;
     }
 
@@ -203,17 +218,17 @@ final class ParentAssessmentPanel extends JPanel {
         }
 
         Path source = chooser.getSelectedFile().toPath();
-        runTask(importButton, "Import assessment", "Importing assessment...",
+        saveCurrentAnswer(() -> runTask(importButton, "Import assessment", "Importing assessment...",
                 "Assessment imported", () -> {
                     AssessmentAssignment imported = parentAssessmentService.importAssessment(source);
                     return loadWorkspace(imported.getAssessmentId());
-                }, this::showWorkspace);
+                }, this::showWorkspace));
     }
 
     private void refreshAssessments(String preferredAssessmentId) {
-        runTask(refreshButton, "Refresh assessments", "Loading local assessments...",
+        saveCurrentAnswer(() -> runTask(refreshButton, "Refresh assessments", "Loading local assessments...",
                 "Assessments loaded", parentAssessmentService::getImportedAssessments,
-                assessments -> setAssessments(assessments, preferredAssessmentId));
+                assessments -> setAssessments(assessments, preferredAssessmentId)));
     }
 
     private void openSelectedAssessment() {
@@ -221,24 +236,30 @@ final class ParentAssessmentPanel extends JPanel {
             return;
         }
         String assessmentId = selectedAssessment.getAssessmentId();
-        runTask(resumeButton, "Open assessment", "Loading assessment...",
-                "Assessment loaded", () -> loadWorkspace(assessmentId), this::showWorkspace);
+        saveCurrentAnswer(() -> runTask(resumeButton, "Open assessment", "Loading assessment...",
+                "Assessment loaded", () -> loadWorkspace(assessmentId), this::showWorkspace));
     }
 
     private void chooseResponseDestination() {
         if (workspace == null) {
             return;
         }
-        if (workspace.progress().unansweredQuestions() > 0) {
-            JOptionPane.showMessageDialog(this,
-                    workspace.progress().unansweredQuestions()
-                            + " question(s) remain unanswered. Complete all answers before exporting.",
-                    "Unanswered questions", JOptionPane.WARNING_MESSAGE);
-            return;
+        List<QuestionItem> unanswered = findUnansweredQuestions();
+        if (!unanswered.isEmpty()) {
+            String questionNumbers = unanswered.stream()
+                    .map(question -> Integer.toString(question.getQuestionNumber()))
+                    .collect(java.util.stream.Collectors.joining(", "));
+            String message = "Questions " + questionNumbers + " have no answer. Are you sure you want to finish? "
+                    + "They will be recorded as \"No answer\".";
+            int choice = JOptionPane.showConfirmDialog(this, message, "Unanswered questions",
+                    JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (choice != JOptionPane.YES_OPTION) {
+                return;
+            }
         }
 
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Export completed response");
+        chooser.setDialogTitle("Finish and export response");
         chooser.setFileFilter(new FileNameExtensionFilter("JSON files", "json"));
         chooser.setSelectedFile(new java.io.File("response-" + workspace.details().assessment().getAssessmentId()
                 + ".json"));
@@ -247,11 +268,21 @@ final class ParentAssessmentPanel extends JPanel {
         }
         Path destination = withJsonExtension(chooser.getSelectedFile().toPath());
         String assessmentId = workspace.details().assessment().getAssessmentId();
+        String currentAnswer = answerText.getText();
+        boolean saveCurrent = answerDirty && currentQuestion != null;
+        int currentQuestionNumber = currentQuestion == null ? -1 : currentQuestion.getQuestionNumber();
+        List<Integer> unansweredNumbers = unanswered.stream().map(QuestionItem::getQuestionNumber).toList();
         runTask(exportButton, "Export response", "Exporting response...",
                 "Response exported", () -> {
+                    if (saveCurrent) {
+                        parentAssessmentService.saveAnswer(assessmentId, currentQuestionNumber, currentAnswer);
+                    }
+                    for (int questionNumber : unansweredNumbers) {
+                        parentAssessmentService.saveAnswer(assessmentId, questionNumber, "No answer");
+                    }
                     parentAssessmentService.exportCompletedResponse(assessmentId, destination);
                     return loadWorkspace(assessmentId);
-                }, this::showWorkspace);
+                }, this::showWorkspace, true);
     }
 
     private Workspace loadWorkspace(String assessmentId) throws Exception {
@@ -293,6 +324,8 @@ final class ParentAssessmentPanel extends JPanel {
     private void showWorkspace(Workspace loadedWorkspace) {
         workspace = loadedWorkspace;
         selectedAssessment = loadedWorkspace.details().assessment();
+        answerDirty = false;
+        currentQuestion = null;
         updateAssessmentList(loadedWorkspace.assessments(), selectedAssessment.getAssessmentId());
         answersByQuestion = new HashMap<>();
         for (AnswerEntry answer : loadedWorkspace.details().answers()) {
@@ -311,10 +344,12 @@ final class ParentAssessmentPanel extends JPanel {
             showSection(sections.getFirst());
         } else {
             questionSelector.removeAllItems();
+            currentQuestion = null;
+            loadingAnswer = true;
             questionText.setText("");
             answerText.setText("");
+            loadingAnswer = false;
         }
-        editing = false;
         updateControls();
     }
 
@@ -354,9 +389,12 @@ final class ParentAssessmentPanel extends JPanel {
 
     private void showQuestion(QuestionItem question) {
         currentQuestion = question;
+        loadingAnswer = true;
         if (question == null) {
             questionText.setText("");
             answerText.setText("");
+            answerDirty = false;
+            loadingAnswer = false;
             updateControls();
             return;
         }
@@ -364,6 +402,8 @@ final class ParentAssessmentPanel extends JPanel {
         AnswerEntry answer = answersByQuestion.get(question.getQuestionNumber());
         answerText.setText(answer == null || answer.getAnswerText() == null ? "" : answer.getAnswerText());
         answerText.setCaretPosition(0);
+        answerDirty = false;
+        loadingAnswer = false;
         updateControls();
     }
 
@@ -376,16 +416,14 @@ final class ParentAssessmentPanel extends JPanel {
         int targetIndex = currentIndex + direction;
         if (targetIndex >= 0 && targetIndex < questions.size()) {
             QuestionItem target = questions.get(targetIndex);
-            updatingSelectors = true;
-            sectionSelector.setSelectedItem(sectionOf(target));
-            updatingSelectors = false;
-            showSectionAndQuestion(target);
+            changeQuestion(() -> showSectionAndQuestion(target));
         }
     }
 
     private void showSectionAndQuestion(QuestionItem target) {
         List<QuestionItem> questions = workspace.sections().getOrDefault(sectionOf(target), List.of());
         updatingSelectors = true;
+        sectionSelector.setSelectedItem(sectionOf(target));
         questionSelector.removeAllItems();
         questions.forEach(questionSelector::addItem);
         questionSelector.setSelectedItem(target);
@@ -393,49 +431,125 @@ final class ParentAssessmentPanel extends JPanel {
         showQuestion(target);
     }
 
-    private void beginEditing() {
-        if (workspace == null || currentQuestion == null
+    private void markAnswerDirty() {
+        if (loadingAnswer || workspace == null || currentQuestion == null
                 || workspace.details().assessment().getStatus() == AssessmentStatus.COMPLETED) {
             return;
         }
-        editing = true;
-        answerText.setEditable(true);
-        answerText.requestFocusInWindow();
-        updateControls();
+        answerDirty = true;
+        statusLabel.setText("Answer changes will be saved automatically.");
     }
 
-    private void saveAnswer() {
-        if (workspace == null || currentQuestion == null || !editing) {
+    private void changeQuestion(Runnable transition) {
+        if (busy) {
             return;
         }
+        if (answerDirty) {
+            saveCurrentAnswer(transition);
+        } else {
+            transition.run();
+        }
+    }
+
+    private void saveCurrentAnswer(Runnable afterSave) {
+        if (busy) {
+            return;
+        }
+        if (!answerDirty || workspace == null || currentQuestion == null) {
+            if (afterSave != null) {
+                afterSave.run();
+            }
+            return;
+        }
+
         String assessmentId = workspace.details().assessment().getAssessmentId();
         int questionNumber = currentQuestion.getQuestionNumber();
         String value = answerText.getText();
-        runTask(saveButton, "Save answer", "Saving answer...",
+        runTask(exportButton, "Save answer", "Saving answer...",
                 "Answer saved", () -> {
                     parentAssessmentService.saveAnswer(assessmentId, questionNumber, value);
                     AssessmentDetails details = parentAssessmentService.getAssessmentDetails(assessmentId);
                     AssessmentProgress progress = parentAssessmentService.getProgress(assessmentId);
                     return new SavedAnswer(details, progress);
                 }, savedAnswer -> {
-                    workspace = new Workspace(workspace.assessments(), savedAnswer.details(),
-                            workspace.sections(), savedAnswer.progress());
-                    answersByQuestion = new HashMap<>();
-                    for (AnswerEntry answer : savedAnswer.details().answers()) {
-                        answersByQuestion.put(answer.getQuestionNumber(), answer);
-                    }
-                    editing = false;
-                    showQuestion(currentQuestion);
-                    updateProgress(savedAnswer.progress());
-                });
+                    answerDirty = false;
+                    updateSavedAnswer(savedAnswer);
+                }, true, afterSave);
     }
 
-    private void cancelEditing() {
-        if (!editing) {
+    private void updateSavedAnswer(SavedAnswer savedAnswer) {
+        workspace = new Workspace(workspace.assessments(), savedAnswer.details(),
+                workspace.sections(), savedAnswer.progress());
+        answersByQuestion = new HashMap<>();
+        for (AnswerEntry answer : savedAnswer.details().answers()) {
+            answersByQuestion.put(answer.getQuestionNumber(), answer);
+        }
+        updateProgress(savedAnswer.progress());
+    }
+
+    private List<QuestionItem> findUnansweredQuestions() {
+        return workspace.sections().values().stream()
+                .flatMap(List::stream)
+                .filter(question -> {
+                    AnswerEntry savedAnswer = answersByQuestion.get(question.getQuestionNumber());
+                    String answer = currentQuestion != null && currentQuestion.getQuestionNumber()
+                            == question.getQuestionNumber() && answerDirty
+                            ? answerText.getText()
+                            : savedAnswer == null ? null : savedAnswer.getAnswerText();
+                    return answer == null || answer.isBlank();
+                })
+                .toList();
+    }
+
+    void saveBeforeClose(Runnable closeAction) {
+        if (pendingCloseAction != null) {
             return;
         }
-        editing = false;
-        showQuestion(currentQuestion);
+        pendingCloseAction = Objects.requireNonNull(closeAction, "closeAction");
+        if (!busy) {
+            if (answerDirty) {
+                saveCurrentAnswer(null);
+            } else {
+                runPendingClose();
+            }
+        }
+    }
+
+    private void restoreQuestionSelectors() {
+        if (currentQuestion == null) {
+            return;
+        }
+        updatingSelectors = true;
+        sectionSelector.setSelectedItem(sectionOf(currentQuestion));
+        questionSelector.removeAllItems();
+        workspace.sections().getOrDefault(sectionOf(currentQuestion), List.of()).forEach(questionSelector::addItem);
+        questionSelector.setSelectedItem(currentQuestion);
+        updatingSelectors = false;
+    }
+
+    private void handlePendingClose(boolean savingAnswer, boolean succeeded) {
+        if (pendingCloseAction == null) {
+            return;
+        }
+        if (savingAnswer) {
+            if (succeeded) {
+                runPendingClose();
+            } else {
+                pendingCloseAction = null;
+            }
+        } else if (answerDirty) {
+            saveCurrentAnswer(null);
+        } else {
+            runPendingClose();
+        }
+    }
+
+    private void runPendingClose() {
+        Runnable closeAction = pendingCloseAction;
+        pendingCloseAction = null;
+        if (closeAction != null) {
+            closeAction.run();
+        }
     }
 
     private void updateProgress(AssessmentProgress progress) {
@@ -455,25 +569,18 @@ final class ParentAssessmentPanel extends JPanel {
             return;
         }
         setButtonsEnabled(true, null);
-        assessmentList.setEnabled(!editing);
+        assessmentList.setEnabled(true);
         boolean hasWorkspace = workspace != null;
         boolean completed = hasWorkspace
                 && workspace.details().assessment().getStatus() == AssessmentStatus.COMPLETED;
         boolean hasQuestion = currentQuestion != null;
-        refreshButton.setEnabled(!editing);
-        importButton.setEnabled(!editing);
-        resumeButton.setEnabled(!editing && selectedAssessment != null);
-        exportButton.setEnabled(hasWorkspace && !completed && !editing);
-        editButton.setEnabled(hasWorkspace && hasQuestion && !completed && !editing);
-        saveButton.setVisible(editing);
-        cancelEditButton.setVisible(editing);
-        saveButton.setEnabled(editing && hasQuestion);
-        cancelEditButton.setEnabled(editing);
-        sectionSelector.setEnabled(hasWorkspace && !editing);
-        questionSelector.setEnabled(hasWorkspace && !editing);
-        previousButton.setEnabled(hasWorkspace && hasQuestion && !editing && canNavigate(-1));
-        nextButton.setEnabled(hasWorkspace && hasQuestion && !editing && canNavigate(1));
-        answerText.setEditable(editing && !completed);
+        resumeButton.setEnabled(selectedAssessment != null);
+        exportButton.setEnabled(hasWorkspace && !completed);
+        sectionSelector.setEnabled(hasWorkspace);
+        questionSelector.setEnabled(hasWorkspace);
+        previousButton.setEnabled(hasWorkspace && hasQuestion && canNavigate(-1));
+        nextButton.setEnabled(hasWorkspace && hasQuestion && canNavigate(1));
+        answerText.setEditable(hasWorkspace && hasQuestion && !completed);
     }
 
     private boolean canNavigate(int direction) {
@@ -491,21 +598,41 @@ final class ParentAssessmentPanel extends JPanel {
     }
 
     private List<JButton> allButtons() {
-        return List.of(importButton, refreshButton, resumeButton, exportButton, previousButton, nextButton,
-                editButton, saveButton, cancelEditButton);
+        return List.of(importButton, refreshButton, resumeButton, exportButton, previousButton, nextButton);
     }
 
     private <T> void runTask(JButton trigger, String operation, String busyMessage, String successMessage,
                              Callable<T> task, Consumer<T> onSuccess) {
+        runTask(trigger, operation, busyMessage, successMessage, task, onSuccess, false);
+    }
+
+    private <T> void runTask(JButton trigger, String operation, String busyMessage, String successMessage,
+                             Callable<T> task, Consumer<T> onSuccess, boolean savingAnswer) {
+        runTask(trigger, operation, busyMessage, successMessage, task, onSuccess, savingAnswer, null);
+    }
+
+    private <T> void runTask(JButton trigger, String operation, String busyMessage, String successMessage,
+                             Callable<T> task, Consumer<T> onSuccess, boolean savingAnswer, Runnable afterTask) {
         if (busy || !trigger.isEnabled()) {
             return;
         }
         busy = true;
         updateControlsForWorker(trigger);
+        boolean[] succeeded = {false};
         SwingWorkerRunner.run(this, trigger, statusLabel, operation, busyMessage, successMessage, task,
-                onSuccess, () -> {
+                result -> {
+                    onSuccess.accept(result);
+                    succeeded[0] = true;
+                }, () -> {
                     busy = false;
                     updateControls();
+                    if (savingAnswer && !succeeded[0]) {
+                        restoreQuestionSelectors();
+                    }
+                    if (succeeded[0] && afterTask != null && pendingCloseAction == null) {
+                        afterTask.run();
+                    }
+                    handlePendingClose(savingAnswer, succeeded[0]);
                 }, otherButtons(trigger));
     }
 

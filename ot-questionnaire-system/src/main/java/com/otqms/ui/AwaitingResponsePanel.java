@@ -1,6 +1,7 @@
 package com.otqms.ui;
 
 import com.otqms.model.AssessmentAssignment;
+import com.otqms.model.ChildProfile;
 import com.otqms.service.TherapistService;
 
 import javax.swing.BorderFactory;
@@ -18,10 +19,11 @@ import java.awt.Component;
 import java.awt.FlowLayout;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
 final class AwaitingResponsePanel extends JPanel {
     private final TherapistService therapistService;
-    private final Runnable onAssessmentChanged;
+    private final Consumer<ChildProfile> onResponseImported;
     private final JButton refreshButton = new JButton("Refresh");
     private final JButton importResponseButton = new JButton("Import response JSON...");
     private final JLabel statusLabel = new JLabel(" ");
@@ -29,9 +31,9 @@ final class AwaitingResponsePanel extends JPanel {
     private final JList<AssessmentAssignment> assessmentList = new JList<>(assessmentListModel);
     private boolean refreshPending;
 
-    AwaitingResponsePanel(TherapistService therapistService, Runnable onAssessmentChanged) {
+    AwaitingResponsePanel(TherapistService therapistService, Consumer<ChildProfile> onResponseImported) {
         this.therapistService = therapistService;
-        this.onAssessmentChanged = onAssessmentChanged;
+        this.onResponseImported = onResponseImported;
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         add(buildToolbar(), BorderLayout.NORTH);
@@ -71,11 +73,15 @@ final class AwaitingResponsePanel extends JPanel {
         Path responsePath = chooser.getSelectedFile().toPath();
         SwingWorkerRunner.run(this, importResponseButton, statusLabel, "Import response",
                 "Validating and importing response...", "Response imported",
-                () -> therapistService.importResponse(responsePath),
-                assessment -> {
-                    statusLabel.setText("Completed assessment " + assessment.getAssessmentId());
-                    onAssessmentChanged.run();
-                    refreshAssessments();
+                () -> {
+                    AssessmentAssignment assessment = therapistService.importResponse(responsePath);
+                    ChildProfile child = therapistService.getCompletedAssessmentDetails(
+                            assessment.getAssessmentId()).child();
+                    return new ImportedResponse(assessment, child);
+                },
+                imported -> {
+                    statusLabel.setText("Completed assessment " + imported.assessment().getAssessmentId());
+                    onResponseImported.accept(imported.child());
                 },
                 () -> {
                 });
@@ -91,6 +97,9 @@ final class AwaitingResponsePanel extends JPanel {
             refreshPending = false;
             refreshAssessments();
         }
+    }
+
+    private record ImportedResponse(AssessmentAssignment assessment, ChildProfile child) {
     }
 
     private static class AssessmentRenderer extends DefaultListCellRenderer {

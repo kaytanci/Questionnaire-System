@@ -7,17 +7,21 @@ import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import java.awt.BorderLayout;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 final class TherapistWorkflowPanel extends JPanel {
     private final QuestionnaireWorkflowPanel questionnairePanel;
     private final AwaitingResponsePanel awaitingResponsePanel;
     private final AssessmentHistoryPanel historyPanel;
+    private final Consumer<ChildProfile> onImportedResponseChild;
 
-    TherapistWorkflowPanel(TherapistService therapistService) {
+    TherapistWorkflowPanel(TherapistService therapistService, Consumer<ChildProfile> onImportedResponseChild) {
         setLayout(new BorderLayout());
         setBorder(BorderFactory.createEmptyBorder(2, 6, 4, 4));
+        this.onImportedResponseChild = Objects.requireNonNull(onImportedResponseChild, "onImportedResponseChild");
         questionnairePanel = new QuestionnaireWorkflowPanel(therapistService, this::refreshAssessmentViews);
-        awaitingResponsePanel = new AwaitingResponsePanel(therapistService, this::refreshAssessmentViews);
+        awaitingResponsePanel = new AwaitingResponsePanel(therapistService, this::onResponseImported);
         historyPanel = new AssessmentHistoryPanel(therapistService);
 
         JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP);
@@ -43,5 +47,10 @@ final class TherapistWorkflowPanel extends JPanel {
     private void refreshAssessmentViews() {
         awaitingResponsePanel.refreshAssessments();
         historyPanel.refreshHistory();
+    }
+
+    private void onResponseImported(ChildProfile child) {
+        onImportedResponseChild.accept(child);
+        awaitingResponsePanel.refreshAssessments();
     }
 }
