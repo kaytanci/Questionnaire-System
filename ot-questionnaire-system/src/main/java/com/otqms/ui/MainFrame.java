@@ -59,10 +59,12 @@ public class MainFrame extends JFrame {
     private final JTextField childSearchField = new JTextField(12);
     private final JButton searchButton = new JButton("Search");
     private final JButton createChildButton = new JButton("Add child");
+    private final JButton deleteChildButton = new JButton("Delete child");
     private final DefaultListModel<ChildProfile> childListModel = new DefaultListModel<>();
     private final JList<ChildProfile> childList = new JList<>(childListModel);
     private final JLabel activeChildLabel = new JLabel("Active child: none");
     private ChildProfile activeChild;
+    private boolean childManagementBusy;
     private boolean updatingChildList;
     private String pendingChildSearch;
 
@@ -182,8 +184,11 @@ public class MainFrame extends JFrame {
         childList.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
         childList.setCellRenderer(new ChildListCellRenderer());
         childList.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting() && !updatingChildList && childList.getSelectedValue() != null) {
-                setActiveChild(childList.getSelectedValue());
+            if (!event.getValueIsAdjusting()) {
+                deleteChildButton.setEnabled(!childManagementBusy && childList.getSelectedValue() != null);
+                if (!updatingChildList && childList.getSelectedValue() != null) {
+                    setActiveChild(childList.getSelectedValue());
+                }
             }
         });
         panel.add(new JScrollPane(childList), BorderLayout.CENTER);
@@ -191,11 +196,14 @@ public class MainFrame extends JFrame {
         JPanel bottom = new JPanel(new GridLayout(0, 1, 4, 4));
         bottom.add(activeChildLabel);
         bottom.add(createChildButton);
+        deleteChildButton.setEnabled(false);
+        bottom.add(deleteChildButton);
         panel.add(bottom, BorderLayout.SOUTH);
 
         searchButton.addActionListener(event -> refreshChildren(childSearchField.getText().strip()));
         childSearchField.addActionListener(event -> refreshChildren(childSearchField.getText().strip()));
         createChildButton.addActionListener(event -> showCreateChildDialog());
+        deleteChildButton.addActionListener(event -> confirmDeleteSelectedChild());
         return panel;
     }
 
@@ -220,7 +228,7 @@ public class MainFrame extends JFrame {
     }
 
     private void refreshChildren(String query) {
-        if (!searchButton.isEnabled()) {
+        if (childManagementBusy) {
             pendingChildSearch = query;
             return;
         }
@@ -248,6 +256,35 @@ public class MainFrame extends JFrame {
                 setActiveChild(childListModel.get(activeIndex));
             }
         });
+    }
+
+    private void confirmDeleteSelectedChild() {
+        ChildProfile selectedChild = childList.getSelectedValue();
+        if (selectedChild == null) {
+            return;
+        }
+
+        String message = "Permanently delete " + selectedChild.getFullName()
+                + "'s profile and all associated assessment records and answers? This action cannot be undone.";
+        int choice = JOptionPane.showConfirmDialog(this, message, "Delete child profile",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (choice != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        runWorker(deleteChildButton, "Delete child", () -> therapistService.deleteChild(selectedChild.getId()),
+                deleted -> {
+                    if (!deleted) {
+                        showError("Delete child",
+                                new IllegalArgumentException("The selected child profile no longer exists."));
+                        return;
+                    }
+                    if (activeChild != null && activeChild.getId().equals(selectedChild.getId())) {
+                        setActiveChild(null);
+                    }
+                    childSearchField.setText("");
+                    refreshChildren("");
+                });
     }
 
     private void showCreateChildDialog() {
@@ -312,10 +349,11 @@ public class MainFrame extends JFrame {
 
     private <T> void runWorker(javax.swing.AbstractButton trigger, String operation,
             Callable<T> task, Consumer<T> onSuccess) {
-        if (!trigger.isEnabled()) {
+        if (childManagementBusy || !trigger.isEnabled()) {
             return;
         }
-        trigger.setEnabled(false);
+        childManagementBusy = true;
+        setChildManagementControlsEnabled(false);
         new SwingWorker<T, Void>() {
             @Override
             protected T doInBackground() throws Exception {
@@ -334,8 +372,9 @@ public class MainFrame extends JFrame {
                 } catch (RuntimeException exception) {
                     showError(operation, exception);
                 } finally {
-                    trigger.setEnabled(true);
-                    if (trigger == searchButton && pendingChildSearch != null) {
+                    childManagementBusy = false;
+                    setChildManagementControlsEnabled(true);
+                    if (pendingChildSearch != null) {
                         String query = pendingChildSearch;
                         pendingChildSearch = null;
                         refreshChildren(query);
@@ -343,6 +382,14 @@ public class MainFrame extends JFrame {
                 }
             }
         }.execute();
+    }
+
+    private void setChildManagementControlsEnabled(boolean enabled) {
+        childSearchField.setEnabled(enabled);
+        searchButton.setEnabled(enabled);
+        createChildButton.setEnabled(enabled);
+        childList.setEnabled(enabled);
+        deleteChildButton.setEnabled(enabled && childList.getSelectedValue() != null);
     }
 
     private void showError(String operation, Throwable error) {

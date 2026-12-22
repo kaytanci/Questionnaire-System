@@ -261,8 +261,9 @@ final class ParentAssessmentPanel extends JPanel {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Finish and export response");
         chooser.setFileFilter(new FileNameExtensionFilter("JSON files", "json"));
-        chooser.setSelectedFile(new java.io.File("response-" + workspace.details().assessment().getAssessmentId()
-                + ".json"));
+        chooser.setSelectedFile(new java.io.File(SuggestedExportFilename.response(
+                workspace.details().child().getFullName(),
+                workspace.details().assessment().getAssessmentId())));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }

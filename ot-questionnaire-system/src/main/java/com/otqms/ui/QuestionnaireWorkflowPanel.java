@@ -166,7 +166,8 @@ final class QuestionnaireWorkflowPanel extends JPanel {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Export assessment");
         chooser.setFileFilter(new FileNameExtensionFilter("JSON files", "json"));
-        chooser.setSelectedFile(new File(questionnaire.getTitle() + ".json"));
+        chooser.setSelectedFile(new File(SuggestedExportFilename.assessment(
+                activeChild.getFullName(), questionnaire.getTitle())));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }

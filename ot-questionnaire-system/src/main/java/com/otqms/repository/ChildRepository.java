@@ -67,6 +67,36 @@ public class ChildRepository {
         }
     }
 
+    public boolean deleteById(long id) throws SQLException {
+        if (id <= 0) {
+            throw new IllegalArgumentException("Child ID must be positive");
+        }
+
+        try (Connection connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                String deleteAssessments = "DELETE FROM assessments WHERE child_id = ?";
+                try (PreparedStatement statement = connection.prepareStatement(deleteAssessments)) {
+                    statement.setLong(1, id);
+                    statement.executeUpdate();
+                }
+
+                String deleteChild = "DELETE FROM children WHERE id = ?";
+                int deleted;
+                try (PreparedStatement statement = connection.prepareStatement(deleteChild)) {
+                    statement.setLong(1, id);
+                    deleted = statement.executeUpdate();
+                }
+
+                connection.commit();
+                return deleted > 0;
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        }
+    }
+
     public List<ChildProfile> searchByName(String name) throws SQLException {
         String sql = "SELECT id, full_name, birth_date, notes, created_at FROM children "
                 + "WHERE full_name LIKE ? COLLATE NOCASE ORDER BY full_name";

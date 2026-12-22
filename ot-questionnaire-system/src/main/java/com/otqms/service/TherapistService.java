@@ -59,6 +59,13 @@ public class TherapistService {
         return childRepository.searchByName(name);
     }
 
+    public boolean deleteChild(long childId) throws SQLException {
+        if (childId <= 0) {
+            throw new IllegalArgumentException("Child ID must be positive");
+        }
+        return childRepository.deleteById(childId);
+    }
+
     public List<Questionnaire> getQuestionnaires() throws SQLException {
         return questionnaireRepository.findAll();
     }
