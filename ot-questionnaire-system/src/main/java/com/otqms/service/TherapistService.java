@@ -51,6 +51,10 @@ public class TherapistService {
         return childRepository.searchByName(name);
     }
 
+    public List<Questionnaire> getQuestionnaires() throws SQLException {
+        return questionnaireRepository.findAll();
+    }
+
     public QuestionnaireReview reviewQuestionnairePdf(Path pdfPath) throws IOException {
         List<QuestionItem> questions = pdfQuestionnaireParser.parse(pdfPath);
         return new QuestionnaireReview(pdfPath, questions, questionGapDetector.detectGaps(questions));

@@ -41,6 +41,7 @@ class AssessmentWorkflowServiceTest {
         QuestionnaireReview review = new QuestionnaireReview(
                 Path.of("daily-living.pdf"), questions, List.<NumberingGap>of());
         Questionnaire questionnaire = therapist.saveQuestionnaire("Daily Living", review);
+        assertEquals(questionnaire.getId(), therapist.getQuestionnaires().getFirst().getId());
         var assignment = therapist.assignQuestionnaire(child.getId(), questionnaire.getId());
 
         Path assessmentFile = tempDirectory.resolve("assessment.json");

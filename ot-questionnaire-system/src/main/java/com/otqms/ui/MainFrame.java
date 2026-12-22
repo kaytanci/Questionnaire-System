@@ -14,6 +14,7 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -37,10 +38,11 @@ import java.util.function.Consumer;
 /** Main Swing shell with role switching and therapist child management. */
 public class MainFrame extends JFrame {
     private final TherapistService therapistService;
+    private final TherapistWorkflowPanel therapistWorkflowPanel;
     private final CardLayout roleCardLayout = new CardLayout();
     private final JPanel roleCards = new JPanel(roleCardLayout);
     private final JComboBox<Role> roleSelector = new JComboBox<>(Role.values());
-    private final JTextField childSearchField = new JTextField(22);
+    private final JTextField childSearchField = new JTextField(12);
     private final JButton searchButton = new JButton("Search");
     private final JButton createChildButton = new JButton("Add child");
     private final DefaultListModel<ChildProfile> childListModel = new DefaultListModel<>();
@@ -56,6 +58,7 @@ public class MainFrame extends JFrame {
             throw new IllegalStateException("MainFrame must be created on the Swing Event Dispatch Thread");
         }
         this.therapistService = Objects.requireNonNull(therapistService, "therapistService");
+        this.therapistWorkflowPanel = new TherapistWorkflowPanel(therapistService);
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(760, 500));
@@ -63,6 +66,9 @@ public class MainFrame extends JFrame {
         setLocationByPlatform(true);
         setContentPane(buildContent());
         roleSelector.addActionListener(event -> showRole((Role) roleSelector.getSelectedItem()));
+        addPropertyChangeListener("activeChild", event ->
+                therapistWorkflowPanel.setActiveChild((ChildProfile) event.getNewValue()));
+        therapistWorkflowPanel.setActiveChild(activeChild);
         refreshChildren("");
     }
 
@@ -102,12 +108,23 @@ public class MainFrame extends JFrame {
                 BorderFactory.createTitledBorder("Therapist"),
                 BorderFactory.createEmptyBorder(10, 10, 10, 10)));
 
+        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
+                buildChildSelectionPanel(), therapistWorkflowPanel);
+        splitPane.setResizeWeight(0.28);
+        splitPane.setDividerLocation(230);
+        splitPane.setContinuousLayout(true);
+        panel.add(splitPane, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildChildSelectionPanel() {
+        JPanel panel = new JPanel(new BorderLayout(8, 8));
+        panel.setBorder(BorderFactory.createTitledBorder("Children"));
         JPanel top = new JPanel(new BorderLayout(8, 8));
-        top.add(new JLabel("Children"), BorderLayout.WEST);
         JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         searchPanel.add(childSearchField);
         searchPanel.add(searchButton);
-        top.add(searchPanel, BorderLayout.EAST);
+        top.add(searchPanel, BorderLayout.CENTER);
         panel.add(top, BorderLayout.NORTH);
 
         childList.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
@@ -119,11 +136,9 @@ public class MainFrame extends JFrame {
         });
         panel.add(new JScrollPane(childList), BorderLayout.CENTER);
 
-        JPanel bottom = new JPanel(new BorderLayout(8, 8));
-        bottom.add(activeChildLabel, BorderLayout.CENTER);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        actions.add(createChildButton);
-        bottom.add(actions, BorderLayout.EAST);
+        JPanel bottom = new JPanel(new GridLayout(0, 1, 4, 4));
+        bottom.add(activeChildLabel);
+        bottom.add(createChildButton);
         panel.add(bottom, BorderLayout.SOUTH);
 
         searchButton.addActionListener(event -> refreshChildren(childSearchField.getText().strip()));

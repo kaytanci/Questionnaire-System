@@ -67,6 +67,28 @@ public class QuestionnaireRepository {
         }
     }
 
+    public List<Questionnaire> findAll() throws SQLException {
+        String sql = "SELECT id, title, source_filename, created_at FROM questionnaires ORDER BY title, id";
+        List<Questionnaire> questionnaires = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    questionnaires.add(new Questionnaire(
+                            resultSet.getLong("id"),
+                            resultSet.getString("title"),
+                            resultSet.getString("source_filename"),
+                            LocalDateTime.parse(resultSet.getString("created_at")),
+                            List.of()));
+                }
+            }
+            for (Questionnaire questionnaire : questionnaires) {
+                questionnaire.setQuestions(findQuestions(connection, questionnaire.getId()));
+            }
+        }
+        return questionnaires;
+    }
+
     public List<QuestionItem> findQuestionsByQuestionnaireId(long questionnaireId) throws SQLException {
         try (Connection connection = databaseManager.getConnection()) {
             return findQuestions(connection, questionnaireId);
