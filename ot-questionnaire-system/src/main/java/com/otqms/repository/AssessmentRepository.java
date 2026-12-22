@@ -3,6 +3,7 @@ package com.otqms.repository;
 import com.otqms.config.DatabaseManager;
 import com.otqms.model.AssessmentAssignment;
 import com.otqms.model.AssessmentStatus;
+import com.otqms.model.AnswerEntry;
 import com.otqms.model.exchange.AssessmentExportPackage;
 import com.otqms.model.exchange.ResponseExportPackage;
 
@@ -12,6 +13,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.Objects;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 
@@ -60,17 +63,64 @@ public class AssessmentRepository {
                 if (!resultSet.next()) {
                     return Optional.empty();
                 }
-                String completedAt = resultSet.getString("completed_at");
-                return Optional.of(new AssessmentAssignment(
-                        resultSet.getString("assessment_id"),
-                        resultSet.getLong("child_id"),
-                        resultSet.getLong("questionnaire_id"),
-                        AssessmentStatus.valueOf(resultSet.getString("status")),
-                        LocalDateTime.parse(resultSet.getString("assigned_at")),
-                        completedAt == null ? null : LocalDateTime.parse(completedAt),
-                        resultSet.getString("raw_response_json")));
+                return Optional.of(readAssessment(resultSet));
             }
         }
+    }
+
+    public List<AssessmentAssignment> findByStatus(AssessmentStatus status) throws SQLException {
+        String sql = "SELECT assessment_id, child_id, questionnaire_id, status, assigned_at, completed_at, "
+                + "raw_response_json FROM assessments WHERE status = ? ORDER BY assigned_at DESC, assessment_id";
+        List<AssessmentAssignment> assessments = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, status.name());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    assessments.add(readAssessment(resultSet));
+                }
+            }
+        }
+        return assessments;
+    }
+
+    public List<AssessmentAssignment> findByChildId(long childId) throws SQLException {
+        String sql = "SELECT assessment_id, child_id, questionnaire_id, status, assigned_at, completed_at, "
+                + "raw_response_json FROM assessments WHERE child_id = ? ORDER BY assigned_at DESC, assessment_id";
+        List<AssessmentAssignment> assessments = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, childId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    assessments.add(readAssessment(resultSet));
+                }
+            }
+        }
+        return assessments;
+    }
+
+    public List<AnswerEntry> findAnswersByAssessmentId(String assessmentId) throws SQLException {
+        String sql = "SELECT id, assessment_id, question_id, question_number, answer_text, answered_at "
+                + "FROM answers WHERE assessment_id = ? ORDER BY question_number";
+        List<AnswerEntry> answers = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, assessmentId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    String answeredAt = resultSet.getString("answered_at");
+                    answers.add(new AnswerEntry(
+                            resultSet.getLong("id"),
+                            resultSet.getString("assessment_id"),
+                            resultSet.getLong("question_id"),
+                            resultSet.getInt("question_number"),
+                            resultSet.getString("answer_text"),
+                            answeredAt == null ? null : LocalDateTime.parse(answeredAt)));
+                }
+            }
+        }
+        return answers;
     }
 
     public void upsertImportedAssessment(AssessmentExportPackage imported) throws SQLException {
@@ -118,6 +168,36 @@ public class AssessmentRepository {
             statement.setInt(2, questionNumber);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next() ? OptionalLong.of(resultSet.getLong("id")) : OptionalLong.empty();
+            }
+        }
+    }
+
+    public void saveAnswer(String assessmentId, int questionNumber, String answerText, LocalDateTime answeredAt)
+            throws SQLException {
+        if (assessmentId == null || assessmentId.isBlank()) {
+            throw new IllegalArgumentException("Assessment ID must not be blank");
+        }
+        if (questionNumber < 1) {
+            throw new IllegalArgumentException("Question number must be positive");
+        }
+        LocalDateTime effectiveAnsweredAt = answeredAt == null ? LocalDateTime.now() : answeredAt;
+        try (Connection connection = databaseManager.getConnection()) {
+            OptionalLong questionId = resolveQuestionId(connection, assessmentId, questionNumber);
+            if (questionId.isEmpty()) {
+                throw new SQLException("Question number " + questionNumber
+                        + " does not belong to assessment " + assessmentId);
+            }
+            String sql = "INSERT INTO answers (assessment_id, question_id, question_number, answer_text, answered_at) "
+                    + "VALUES (?, ?, ?, ?, ?) ON CONFLICT(assessment_id, question_id) DO UPDATE SET "
+                    + "question_number = excluded.question_number, answer_text = excluded.answer_text, "
+                    + "answered_at = excluded.answered_at";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, assessmentId);
+                statement.setLong(2, questionId.getAsLong());
+                statement.setInt(3, questionNumber);
+                statement.setString(4, answerText);
+                statement.setString(5, effectiveAnsweredAt.toString());
+                statement.executeUpdate();
             }
         }
     }
@@ -192,5 +272,17 @@ public class AssessmentRepository {
         statement.setString(5, assessment.getAssignedAt().toString());
         statement.setString(6, assessment.getCompletedAt() == null ? null : assessment.getCompletedAt().toString());
         statement.setString(7, assessment.getRawResponseJson());
+    }
+
+    private static AssessmentAssignment readAssessment(ResultSet resultSet) throws SQLException {
+        String completedAt = resultSet.getString("completed_at");
+        return new AssessmentAssignment(
+                resultSet.getString("assessment_id"),
+                resultSet.getLong("child_id"),
+                resultSet.getLong("questionnaire_id"),
+                AssessmentStatus.valueOf(resultSet.getString("status")),
+                LocalDateTime.parse(resultSet.getString("assigned_at")),
+                completedAt == null ? null : LocalDateTime.parse(completedAt),
+                resultSet.getString("raw_response_json"));
     }
 }

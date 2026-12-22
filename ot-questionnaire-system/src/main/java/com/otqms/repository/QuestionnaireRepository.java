@@ -52,18 +52,18 @@ public class QuestionnaireRepository {
         try (Connection connection = databaseManager.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, id);
+            String title;
+            String sourceFilename;
+            LocalDateTime createdAt;
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (!resultSet.next()) {
                     return Optional.empty();
                 }
-                Questionnaire questionnaire = new Questionnaire(
-                        resultSet.getLong("id"),
-                        resultSet.getString("title"),
-                        resultSet.getString("source_filename"),
-                        LocalDateTime.parse(resultSet.getString("created_at")),
-                        findQuestions(connection, id));
-                return Optional.of(questionnaire);
+                title = resultSet.getString("title");
+                sourceFilename = resultSet.getString("source_filename");
+                createdAt = LocalDateTime.parse(resultSet.getString("created_at"));
             }
+            return Optional.of(new Questionnaire(id, title, sourceFilename, createdAt, findQuestions(connection, id)));
         }
     }
 
