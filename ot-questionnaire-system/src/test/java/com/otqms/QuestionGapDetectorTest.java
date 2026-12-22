@@ -5,10 +5,13 @@ import com.otqms.service.NumberingGap;
 import com.otqms.service.QuestionGapDetector;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class QuestionGapDetectorTest {
     @Test
@@ -32,6 +35,28 @@ class QuestionGapDetectorTest {
                 question(1, "General"),
                 question(2, "General"),
                 question(3, "General"))));
+    }
+
+    @Test
+    void detectsASingleMiddleGap() {
+        List<QuestionItem> questions = IntStream.rangeClosed(1, 12)
+                .mapToObj(number -> question(number, "General"))
+                .collect(ArrayList::new, ArrayList::add, ArrayList::addAll);
+        questions.add(question(14, "General"));
+
+        assertEquals(List.of(new NumberingGap(13, 14, 12, "General")),
+                new QuestionGapDetector().detectGaps(questions));
+    }
+
+    @Test
+    void handlesEmptyAndSingleQuestionSequences() {
+        QuestionGapDetector detector = new QuestionGapDetector();
+
+        assertEquals(List.of(), detector.detectGaps(List.of()));
+        assertEquals(List.of(), detector.detectGaps(List.of(question(1, "General"))));
+        assertEquals(List.of(new NumberingGap(1, 4, null, "General")),
+                detector.detectGaps(List.of(question(4, "General"))));
+        assertThrows(NullPointerException.class, () -> detector.detectGaps(null));
     }
 
     private static QuestionItem question(int number, String section) {
