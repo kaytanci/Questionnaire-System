@@ -15,16 +15,24 @@ final class TherapistWorkflowPanel extends JPanel {
 
     TherapistWorkflowPanel(TherapistService therapistService) {
         setLayout(new BorderLayout());
-        setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 0));
+        setBorder(BorderFactory.createEmptyBorder(2, 6, 4, 4));
         questionnairePanel = new QuestionnaireWorkflowPanel(therapistService, this::refreshAssessmentViews);
         awaitingResponsePanel = new AwaitingResponsePanel(therapistService, this::refreshAssessmentViews);
         historyPanel = new AssessmentHistoryPanel(therapistService);
 
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Questionnaires", questionnairePanel);
-        tabs.addTab("Awaiting response", awaitingResponsePanel);
-        tabs.addTab("Assessment history", historyPanel);
+        JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP);
+        tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
+        tabs.addTab("Questionnaires", wrapTabContent(questionnairePanel));
+        tabs.addTab("Awaiting response", wrapTabContent(awaitingResponsePanel));
+        tabs.addTab("Assessment history", wrapTabContent(historyPanel));
         add(tabs, BorderLayout.CENTER);
+    }
+
+    private static JPanel wrapTabContent(JPanel content) {
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        wrapper.add(content, BorderLayout.CENTER);
+        return wrapper;
     }
 
     void setActiveChild(ChildProfile child) {
