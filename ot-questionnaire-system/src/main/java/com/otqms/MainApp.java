@@ -25,7 +25,7 @@ public final class MainApp {
 
     public static void main(String[] args) {
         DatabaseManager databaseManager = new DatabaseManager(Path.of(
-                System.getProperty("user.home"), ".ot-questionnaire-system", "otqms.db"));
+                System.getProperty("user.home"), "ot-questionnaire-system", "otqms.db"));
         try {
             databaseManager.initializeDatabase();
         } catch (IOException | SQLException exception) {
